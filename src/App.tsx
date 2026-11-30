@@ -35,7 +35,7 @@ import { SitemapPage } from './pages/SitemapPage';
 
 import { getResourcesData, getServicesData } from './data/content';
 import { ResourceItem, JobListing, ServiceItem } from './types';
-import { getAllJobs, getCachedJobs } from './lib/api';
+import { getAllJobs, getCachedJobs, getProjectSlug } from './lib/api';
 
 import { Language } from './components/LanguageSelector';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
@@ -311,13 +311,15 @@ function AppContent() {
       targetPage === 'project-detail'
     ) {
       let projId = targetPage.replace(/^(?:projects|project|vacancies|assignments)\//i, '');
+      let urlSlug = projId;
       if (typeof options === 'object' && options !== null && 'id' in options) {
         setCurrentProjectData(options as ProjectAssignmentItem);
+        urlSlug = getProjectSlug(options as ProjectAssignmentItem);
         if (!projId || projId === 'project-detail') {
-          projId = String(options.id);
+          projId = urlSlug;
         }
       }
-      const cleanId = projId ? String(projId).replace(/^otys-/, '').replace(/^macee-/, '') : '';
+      const cleanId = urlSlug ? String(urlSlug).replace(/^otys-/, '').replace(/^macee-/, '') : '';
       setCurrentProjectId(cleanId || projId || null);
       setCurrentPage('project-detail');
       window.history.pushState(null, '', `/projects/${cleanId || projId}`);
@@ -644,7 +646,7 @@ function AppContent() {
             {/* 7. Current Projects & Assignments */}
             <CurrentJobListings
               onSelectJob={(job) => {
-                handleNavigatePage(`projects/${job.id}`, job as any);
+                handleNavigatePage(`projects/${getProjectSlug(job as any)}`, job as any);
               }}
               onExploreAllJobs={() => handleNavigatePage('projects')}
             />

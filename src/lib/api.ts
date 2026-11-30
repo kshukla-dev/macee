@@ -835,6 +835,35 @@ export async function fetchVacancyDetails(id: string | number): Promise<any> {
   return await response.json();
 }
 
+export function slugifyProjectTitle(title: string): string {
+  return String(title || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function getProjectSlug(project: { id?: string | number; slug?: string; title?: string }): string {
+  const cleanId = String(project.id || '')
+    .replace(/^otys-/, '')
+    .replace(/^macee-/, '')
+    .trim();
+
+  if (project.slug && String(project.slug).trim()) {
+    let rawSlug = String(project.slug).trim();
+    if (cleanId) {
+      const escapedId = cleanId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      rawSlug = rawSlug.replace(new RegExp(`-${escapedId}$`, 'i'), '');
+    }
+    if (rawSlug) return rawSlug;
+  }
+  if (project.title && String(project.title).trim()) {
+    const titleSlug = slugifyProjectTitle(project.title);
+    if (titleSlug) return titleSlug;
+  }
+  return cleanId;
+}
+
 /**
  * Fetches full vacancy details by ID using:
  * GET /vacancies/{id}?includeUnpublishedTextfields=true
@@ -843,6 +872,16 @@ export async function fetchVacancyDetails(id: string | number): Promise<any> {
 export async function getJobDetails(id: string | number): Promise<ProjectAssignmentItem> {
   const cleanId = String(id).replace(/^otys-/, '');
   const endpoint = API_ENDPOINTS.vacancies.details(cleanId);
+  const rawData = await apiRequest<any>(endpoint, { method: 'GET' });
+  return mapOtysVacancyToProject(rawData);
+}
+
+/**
+ * Fetches full vacancy details by slug using:
+ * GET /vacancies/slug/{slug}?includeUnpublishedTextfields=true
+ */
+export async function getJobDetailsBySlug(slug: string): Promise<ProjectAssignmentItem> {
+  const endpoint = API_ENDPOINTS.vacancies.bySlug(slug);
   const rawData = await apiRequest<any>(endpoint, { method: 'GET' });
   return mapOtysVacancyToProject(rawData);
 }

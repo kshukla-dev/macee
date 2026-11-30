@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Briefcase, MapPin, Clock, ArrowRight, ShieldCheck, Sparkles, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { getJobsData } from '../data/content';
 import { JobListing } from '../types';
-import { getAllJobs } from '../lib/api';
+import { getAllJobs, getProjectSlug } from '../lib/api';
 import { ProjectAssignmentItem } from '../pages/ProjectsPage';
 import { isOtysConfigured } from '../lib/auth';
 import { useLanguage } from '../context/LanguageContext';
@@ -179,11 +179,11 @@ export const CurrentJobListings: React.FC<CurrentJobListingsProps> = ({
               {/* Jobs List */}
               <div className="space-y-3 pt-2">
                 {filteredJobs.map((job) => {
-                  const cleanId = String(job.id).replace(/^otys-/, '').replace(/^macee-/, '');
+                  const jobSlug = getProjectSlug(job as any);
                   return (
                     <a
                       key={job.id}
-                      href={`/projects/${cleanId}`}
+                      href={`/projects/${jobSlug}`}
                       onClick={(e) => {
                         if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
                           e.preventDefault();

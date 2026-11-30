@@ -1,4 +1,5 @@
 import { HOME_FAQS, ABOUT_FAQS, CLIENTS_FAQS, PROFESSIONALS_FAQS, PROJECTS_FAQS, CONTACT_FAQS } from './pageFaqs';
+import { getProjectSlug } from '../lib/api';
 
 export const BASE_ORGANIZATION_SCHEMA = {
   '@type': 'EmploymentAgency',
@@ -215,7 +216,7 @@ export function getProjectsSchema(lang: 'EN' | 'NL' = 'EN', sampleJobs: any[] = 
   const items = sampleJobs.slice(0, 10).map((job, idx) => ({
     '@type': 'ListItem',
     position: idx + 1,
-    url: `https://macee.com/projects/${String(job.id).replace(/^otys-/, '')}`,
+    url: `https://macee.com/projects/${getProjectSlug(job)}`,
     name: job.title,
   }));
 
@@ -265,8 +266,8 @@ export function getProjectsSchema(lang: 'EN' | 'NL' = 'EN', sampleJobs: any[] = 
 // 6. Project Detail Page (JobPosting Schema)
 export function getProjectDetailSchema(project: any) {
   if (!project) return null;
-  const cleanId = String(project.id).replace(/^otys-/, '').replace(/^macee-/, '');
-  const url = `https://macee.com/projects/${cleanId}`;
+  const slug = getProjectSlug(project);
+  const url = `https://macee.com/projects/${slug}`;
 
   return {
     '@context': 'https://schema.org',
