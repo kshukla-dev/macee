@@ -23,6 +23,9 @@ import {
 } from 'lucide-react';
 import {
   getJobDetails,
+  getJobDetailsBySlug,
+  getProjectSlug,
+  slugifyProjectTitle,
   uploadCvFile,
   submitVacancyApplication,
   getAllJobs,
@@ -97,19 +100,61 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         return;
       }
 
+      let resolvedProject: ProjectAssignmentItem | null = initialProject || null;
+
       // If initialProject already provided, start with it
-      if (initialProject && !project) {
+      if (initialProject) {
         setProject(initialProject);
+        setError(null);
+        setIsLoading(false);
       }
 
-      const cleanId = String(targetId).replace(/^otys-/, '').replace(/^macee-/, '').trim();
+      const cleanTarget = String(targetId).replace(/^otys-/, '').replace(/^macee-/, '').trim();
+      const matchesTarget = (p: ProjectAssignmentItem) => {
+        const pClean = String(p.id).replace(/^otys-/, '').replace(/^macee-/, '');
+        return (
+          pClean === cleanTarget ||
+          p.id === targetId ||
+          p.slug === cleanTarget ||
+          getProjectSlug(p) === cleanTarget ||
+          slugifyProjectTitle(p.title) === cleanTarget.toLowerCase()
+        );
+      };
+
+      // Check cached jobs first if we don't have initialProject yet
+      if (!resolvedProject && cleanTarget) {
+        const cached = getCachedJobs();
+        const foundInCache = cached?.find(matchesTarget);
+        if (foundInCache) {
+          resolvedProject = foundInCache;
+          if (!isCancelled) {
+            setProject(foundInCache);
+            setError(null);
+            setIsLoading(false);
+          }
+        }
+      }
 
       // If we don't have full rich details yet, fetch them from OTYS
-      if (isOtysConfigured() && cleanId) {
+      if (isOtysConfigured() && cleanTarget) {
         setIsLoadingExtra(true);
         try {
-          const fullDetails = await getJobDetails(cleanId);
+          let fullDetails: ProjectAssignmentItem | null = null;
+          if (resolvedProject?.id) {
+            fullDetails = await getJobDetails(resolvedProject.id);
+          } else {
+            try {
+              fullDetails = await getJobDetailsBySlug(cleanTarget);
+            } catch {
+              try {
+                fullDetails = await getJobDetails(cleanTarget);
+              } catch {
+                fullDetails = null;
+              }
+            }
+          }
           if (!isCancelled && fullDetails && fullDetails.title) {
+            resolvedProject = fullDetails;
             setProject(fullDetails);
             setError(null);
           }
@@ -121,33 +166,30 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       }
 
       // If still no project (e.g. direct URL visit or refreshed page), resolve from all jobs
-      if (!project && !initialProject && cleanId) {
+      if (!resolvedProject && cleanTarget) {
         setIsLoading(true);
         try {
-          // Check cached jobs first
-          const cached = getCachedJobs();
-          let found = cached?.find((p) => {
-            const pClean = String(p.id).replace(/^otys-/, '').replace(/^macee-/, '');
-            return pClean === cleanId || p.id === targetId || p.slug === cleanId;
-          });
-
-          if (!found) {
-            const all = await getAllJobs({ itemsPerPage: 50 });
-            found = all.find((p) => {
-              const pClean = String(p.id).replace(/^otys-/, '').replace(/^macee-/, '');
-              return (
-                pClean === cleanId ||
-                p.id === targetId ||
-                p.slug === cleanId ||
-                p.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') === cleanId.toLowerCase()
-              );
-            });
-          }
+          const all = await getAllJobs({ itemsPerPage: 50 });
+          const found = all.find(matchesTarget);
 
           if (!isCancelled) {
             if (found) {
+              resolvedProject = found;
               setProject(found);
               setError(null);
+              if (isOtysConfigured() && found.id) {
+                setIsLoadingExtra(true);
+                getJobDetails(found.id)
+                  .then((fullDetails) => {
+                    if (!isCancelled && fullDetails && fullDetails.title) {
+                      setProject(fullDetails);
+                    }
+                  })
+                  .catch(() => {})
+                  .finally(() => {
+                    if (!isCancelled) setIsLoadingExtra(false);
+                  });
+              }
             } else {
               setError(
                 lang === 'NL'
@@ -176,8 +218,12 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         const cached = getCachedJobs();
         const all = cached && cached.length > 0 ? cached : await getAllJobs({ itemsPerPage: 10 });
         if (!isCancelled && all) {
-          const currentIdStr = String(targetId);
-          const others = all.filter((p) => String(p.id) !== currentIdStr).slice(0, 3);
+          const others = all
+            .filter((p) => {
+              if (resolvedProject && String(p.id) === String(resolvedProject.id)) return false;
+              return !matchesTarget(p);
+            })
+            .slice(0, 3);
           setRelatedProjects(others);
         }
       } catch (relatedErr) {
@@ -413,7 +459,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 ? project.description.slice(0, 155).replace(/\s+/g, ' ')
                 : `Apply for ${project.title} in ${project.location || 'the Netherlands'}. Top assignment with Macee External Workforce Solutions.`
             }
-            canonicalPath={`/projects/${String(project.id).replace(/^otys-/, '')}`}
+            canonicalPath={`/projects/${getProjectSlug(project)}`}
             lang={lang}
             schema={getProjectDetailSchema(project)}
           />
@@ -972,7 +1018,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                     {relatedProjects.map((rel) => (
                       <div
                         key={rel.id}
-                        onClick={() => onNavigate(`projects/${rel.id}`, rel)}
+                        onClick={() => onNavigate(`projects/${getProjectSlug(rel)}`, rel)}
                         className="p-5 rounded-xl border border-gray-100 bg-[#F8FAFB] hover:bg-white hover:border-[#111827]/30 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between group"
                       >
                         <div className="space-y-2.5">
