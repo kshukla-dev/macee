@@ -526,7 +526,23 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               {/* Contact Person / Recruiter Card */}
               {activeProject.contactPerson && (
                 <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200/80 flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center shrink-0 text-sm">
+                  {activeProject.contactPerson.profilePicture ? (
+                    <img
+                      src={activeProject.contactPerson.profilePicture}
+                      alt={activeProject.contactPerson.name}
+                      className="w-10 h-10 rounded-full object-cover shrink-0 border border-blue-200 bg-blue-100"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                        const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                        if (fallback) fallback.style.display = 'flex';
+                      }}
+                    />
+                  ) : null}
+                  <div
+                    className={`w-10 h-10 rounded-full bg-blue-100 text-blue-700 font-bold items-center justify-center shrink-0 text-sm ${
+                      activeProject.contactPerson.profilePicture ? 'hidden' : 'flex'
+                    }`}
+                  >
                     {activeProject.contactPerson.name
                       .split(' ')
                       .map((n) => n[0])

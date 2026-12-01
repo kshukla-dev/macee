@@ -692,6 +692,7 @@ export function mapOtysVacancyToProject(otys: any): ProjectAssignmentItem {
         jobTitle: otys.user.jobTitle || 'Resourcing Manager',
         email: otys.user.email || 'recruitment@macee.com',
         phone: primaryPhone,
+        profilePicture: otys.user.profilePicture || otys.user.photo || otys.user.avatar || undefined,
       };
     }
   }

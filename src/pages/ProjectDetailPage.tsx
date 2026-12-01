@@ -686,7 +686,23 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                     {/* Recruiter / Contact Person Card */}
                     {project.contactPerson && (
                       <div className="p-5 sm:p-6 rounded-2xl bg-blue-50/70 border border-blue-200/80 flex items-start gap-4">
-                        <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center shrink-0 text-base shadow-xs">
+                        {project.contactPerson.profilePicture ? (
+                          <img
+                            src={project.contactPerson.profilePicture}
+                            alt={project.contactPerson.name}
+                            className="w-12 h-12 rounded-full object-cover shrink-0 border border-blue-200 shadow-xs bg-blue-600"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                              const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                              if (fallback) fallback.style.display = 'flex';
+                            }}
+                          />
+                        ) : null}
+                        <div
+                          className={`w-12 h-12 rounded-full bg-blue-600 text-white font-bold items-center justify-center shrink-0 text-base shadow-xs ${
+                            project.contactPerson.profilePicture ? 'hidden' : 'flex'
+                          }`}
+                        >
                           {project.contactPerson.name
                             .split(' ')
                             .map((n) => n[0])
