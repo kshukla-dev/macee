@@ -29,7 +29,6 @@ import {
   uploadCvFile,
   submitVacancyApplication,
   getAllJobs,
-  getCachedJobs,
   sanitizeHtml,
   API_ENDPOINTS
 } from '../lib/api';
@@ -120,14 +119,9 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         );
       };
 
-      // Use initialProject or cached jobs only to resolve the OTYS ID, without rendering partial/static data
-      let knownProject: ProjectAssignmentItem | null =
+      // Use initialProject only to resolve the OTYS ID, without rendering partial/static data
+      const knownProject: ProjectAssignmentItem | null =
         initialProject && (!cleanTarget || matchesTarget(initialProject)) ? initialProject : null;
-
-      if (!knownProject && cleanTarget) {
-        const cached = getCachedJobs();
-        knownProject = cached?.find(matchesTarget) || null;
-      }
 
       let resolvedProject: ProjectAssignmentItem | null = null;
 
@@ -186,8 +180,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
       // Load 3 related projects
       try {
-        const cached = getCachedJobs();
-        const all = cached && cached.length > 0 ? cached : await getAllJobs({ itemsPerPage: 10 });
+        const all = await getAllJobs({ itemsPerPage: 10 });
         if (!isCancelled && all) {
           const others = all
             .filter((p) => {

@@ -774,9 +774,6 @@ export function getCachedJobs(): ProjectAssignmentItem[] | null {
 export async function getAllJobs(filterParams?: VacancyFilterParams): Promise<ProjectAssignmentItem[]> {
   const isDefaultFetch = !filterParams?.keywords && (!filterParams?.itemsPerPage || filterParams.itemsPerPage >= 50);
   const now = Date.now();
-  if (isDefaultFetch && memoryCachedJobs && now - memoryCachedJobs.timestamp < 60000) {
-    return memoryCachedJobs.data;
-  }
 
   const endpoint = buildVacanciesUrl(filterParams);
 
