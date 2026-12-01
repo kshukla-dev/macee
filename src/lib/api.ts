@@ -692,6 +692,7 @@ export function mapOtysVacancyToProject(otys: any): ProjectAssignmentItem {
         jobTitle: otys.user.jobTitle || 'Resourcing Manager',
         email: otys.user.email || 'recruitment@macee.com',
         phone: primaryPhone,
+        profilePicture: otys.user.profilePicture || otys.user.photo || otys.user.avatar || undefined,
       };
     }
   }
@@ -774,9 +775,6 @@ export function getCachedJobs(): ProjectAssignmentItem[] | null {
 export async function getAllJobs(filterParams?: VacancyFilterParams): Promise<ProjectAssignmentItem[]> {
   const isDefaultFetch = !filterParams?.keywords && (!filterParams?.itemsPerPage || filterParams.itemsPerPage >= 50);
   const now = Date.now();
-  if (isDefaultFetch && memoryCachedJobs && now - memoryCachedJobs.timestamp < 60000) {
-    return memoryCachedJobs.data;
-  }
 
   const endpoint = buildVacanciesUrl(filterParams);
 

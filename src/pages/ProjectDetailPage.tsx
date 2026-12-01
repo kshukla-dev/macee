@@ -29,7 +29,6 @@ import {
   uploadCvFile,
   submitVacancyApplication,
   getAllJobs,
-  getCachedJobs,
   sanitizeHtml,
   API_ENDPOINTS
 } from '../lib/api';
@@ -64,8 +63,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const { lang, t } = useLanguage();
   const msgs = VALIDATION_MESSAGES[lang] || VALIDATION_MESSAGES.EN;
 
-  const [project, setProject] = useState<ProjectAssignmentItem | null>(initialProject || null);
-  const [isLoading, setIsLoading] = useState(!initialProject);
+  const [project, setProject] = useState<ProjectAssignmentItem | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [isLoadingExtra, setIsLoadingExtra] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [relatedProjects, setRelatedProjects] = useState<ProjectAssignmentItem[]>([]);
@@ -89,24 +88,23 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   useEffect(() => {
     let isCancelled = false;
 
-    // Scroll to top upon page navigation
+    // Scroll to top upon page navigation and reset to loading state immediately
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    setIsLoading(true);
+    setIsLoadingExtra(false);
+    setProject(null);
+    setError(null);
+    setApplySubmitted(false);
+    setApplyError('');
 
     async function loadProject() {
       const targetId = projectId || (initialProject ? initialProject.id : null);
       if (!targetId && !initialProject) {
-        setIsLoading(false);
-        setError(lang === 'NL' ? 'Geen vacature geselecteerd.' : 'No vacancy selected.');
+        if (!isCancelled) {
+          setIsLoading(false);
+          setError(lang === 'NL' ? 'Geen vacature geselecteerd.' : 'No vacancy selected.');
+        }
         return;
-      }
-
-      let resolvedProject: ProjectAssignmentItem | null = initialProject || null;
-
-      // If initialProject already provided, start with it
-      if (initialProject) {
-        setProject(initialProject);
-        setError(null);
-        setIsLoading(false);
       }
 
       const cleanTarget = String(targetId).replace(/^otys-/, '').replace(/^macee-/, '').trim();
@@ -121,102 +119,68 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         );
       };
 
-      // Check cached jobs first if we don't have initialProject yet
-      if (!resolvedProject && cleanTarget) {
-        const cached = getCachedJobs();
-        const foundInCache = cached?.find(matchesTarget);
-        if (foundInCache) {
-          resolvedProject = foundInCache;
-          if (!isCancelled) {
-            setProject(foundInCache);
-            setError(null);
-            setIsLoading(false);
-          }
-        }
-      }
+      // Use initialProject only to resolve the OTYS ID, without rendering partial/static data
+      const knownProject: ProjectAssignmentItem | null =
+        initialProject && (!cleanTarget || matchesTarget(initialProject)) ? initialProject : null;
 
-      // If we don't have full rich details yet, fetch them from OTYS
+      let resolvedProject: ProjectAssignmentItem | null = null;
+
+      // Keep loader visible until live vacancy details are fetched from OTYS
       if (isOtysConfigured() && cleanTarget) {
-        setIsLoadingExtra(true);
         try {
-          let fullDetails: ProjectAssignmentItem | null = null;
-          if (resolvedProject?.id) {
-            fullDetails = await getJobDetails(resolvedProject.id);
+          if (knownProject?.id) {
+            resolvedProject = await getJobDetails(knownProject.id);
           } else {
             try {
-              fullDetails = await getJobDetailsBySlug(cleanTarget);
+              resolvedProject = await getJobDetailsBySlug(cleanTarget);
             } catch {
               try {
-                fullDetails = await getJobDetails(cleanTarget);
+                resolvedProject = await getJobDetails(cleanTarget);
               } catch {
-                fullDetails = null;
+                resolvedProject = null;
               }
             }
           }
-          if (!isCancelled && fullDetails && fullDetails.title) {
-            resolvedProject = fullDetails;
-            setProject(fullDetails);
-            setError(null);
+
+          if (!resolvedProject || !resolvedProject.title) {
+            const all = await getAllJobs({ itemsPerPage: 50 });
+            const found = all.find(matchesTarget);
+            if (found?.id) {
+              try {
+                const fullDetails = await getJobDetails(found.id);
+                resolvedProject = fullDetails && fullDetails.title ? fullDetails : found;
+              } catch {
+                resolvedProject = found;
+              }
+            }
           }
         } catch (apiErr: any) {
-          console.warn('[ProjectDetailPage] Could not fetch extra details from details endpoint:', apiErr?.message);
-        } finally {
-          if (!isCancelled) setIsLoadingExtra(false);
-        }
-      }
-
-      // If still no project (e.g. direct URL visit or refreshed page), resolve from all jobs
-      if (!resolvedProject && cleanTarget) {
-        setIsLoading(true);
-        try {
-          const all = await getAllJobs({ itemsPerPage: 50 });
-          const found = all.find(matchesTarget);
-
-          if (!isCancelled) {
-            if (found) {
-              resolvedProject = found;
-              setProject(found);
-              setError(null);
-              if (isOtysConfigured() && found.id) {
-                setIsLoadingExtra(true);
-                getJobDetails(found.id)
-                  .then((fullDetails) => {
-                    if (!isCancelled && fullDetails && fullDetails.title) {
-                      setProject(fullDetails);
-                    }
-                  })
-                  .catch(() => {})
-                  .finally(() => {
-                    if (!isCancelled) setIsLoadingExtra(false);
-                  });
-              }
-            } else {
-              setError(
-                lang === 'NL'
-                  ? 'Vacature niet gevonden of mogelijk reeds vervuld.'
-                  : 'Vacancy not found or may have expired.'
-              );
-            }
+          console.warn('[ProjectDetailPage] Could not fetch live details from OTYS:', apiErr?.message);
+          if (knownProject && knownProject.title) {
+            resolvedProject = knownProject;
           }
-        } catch (err: any) {
-          if (!isCancelled) {
-            setError(
-              lang === 'NL'
-                ? 'Er is een fout opgetreden bij het laden van de vacature.'
-                : 'An error occurred while loading this vacancy.'
-            );
-          }
-        } finally {
-          if (!isCancelled) setIsLoading(false);
         }
       } else {
-        if (!isCancelled) setIsLoading(false);
+        resolvedProject = knownProject;
+      }
+
+      if (!isCancelled) {
+        if (resolvedProject && resolvedProject.title) {
+          setProject(resolvedProject);
+          setError(null);
+        } else {
+          setError(
+            lang === 'NL'
+              ? 'Vacature niet gevonden of mogelijk reeds vervuld.'
+              : 'Vacancy not found or may have expired.'
+          );
+        }
+        setIsLoading(false);
       }
 
       // Load 3 related projects
       try {
-        const cached = getCachedJobs();
-        const all = cached && cached.length > 0 ? cached : await getAllJobs({ itemsPerPage: 10 });
+        const all = await getAllJobs({ itemsPerPage: 10 });
         if (!isCancelled && all) {
           const others = all
             .filter((p) => {
@@ -405,23 +369,52 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   if (isLoading) {
     return (
       <div className="page_project_detail min-h-screen bg-[#F8FAFB]">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <div className="h-6 bg-gray-200 rounded w-48 mb-8 animate-pulse" />
-            <div className="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm space-y-6 animate-pulse">
-              <div className="flex gap-3">
-                <div className="h-6 bg-red-100 rounded-full w-28" />
-                <div className="h-6 bg-gray-100 rounded-full w-24" />
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+          <div className="flex items-center justify-center gap-3 py-4">
+            <Loader2 className="w-6 h-6 animate-spin text-[#E30613]" />
+            <span className="text-sm font-semibold text-gray-700">
+              {lang === 'NL' ? 'Vacaturegegevens laden...' : 'Loading vacancy details...'}
+            </span>
+          </div>
+          <div className="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm space-y-6 animate-pulse">
+            <div className="flex gap-3">
+              <div className="h-6 bg-red-100 rounded-full w-28" />
+              <div className="h-6 bg-gray-100 rounded-full w-24" />
+            </div>
+            <div className="h-10 bg-gray-200 rounded w-3/4" />
+            <div className="flex gap-6">
+              <div className="h-5 bg-gray-100 rounded w-32" />
+              <div className="h-5 bg-gray-100 rounded w-28" />
+              <div className="h-5 bg-gray-100 rounded w-40" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start animate-pulse">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm space-y-4">
+                <div className="h-6 bg-gray-200 rounded w-1/3" />
+                <div className="h-4 bg-gray-100 rounded w-full" />
+                <div className="h-4 bg-gray-100 rounded w-5/6" />
+                <div className="h-4 bg-gray-100 rounded w-4/5" />
               </div>
-              <div className="h-10 bg-gray-200 rounded w-3/4" />
-              <div className="flex gap-6">
-                <div className="h-5 bg-gray-100 rounded w-32" />
-                <div className="h-5 bg-gray-100 rounded w-28" />
-                <div className="h-5 bg-gray-100 rounded w-40" />
+              <div className="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm space-y-4">
+                <div className="h-6 bg-gray-200 rounded w-1/4" />
+                <div className="h-4 bg-gray-100 rounded w-full" />
+                <div className="h-4 bg-gray-100 rounded w-3/4" />
+              </div>
+            </div>
+            <div className="lg:col-span-5">
+              <div className="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm space-y-4">
+                <div className="h-6 bg-gray-200 rounded w-1/2" />
+                <div className="h-10 bg-gray-100 rounded w-full" />
+                <div className="h-10 bg-gray-100 rounded w-full" />
+                <div className="h-10 bg-gray-100 rounded w-full" />
+                <div className="h-12 bg-red-100 rounded w-full" />
               </div>
             </div>
           </div>
         </div>
-        );
+      </div>
+    );
   }
 
         // Error screen
@@ -693,7 +686,23 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                     {/* Recruiter / Contact Person Card */}
                     {project.contactPerson && (
                       <div className="p-5 sm:p-6 rounded-2xl bg-blue-50/70 border border-blue-200/80 flex items-start gap-4">
-                        <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center shrink-0 text-base shadow-xs">
+                        {project.contactPerson.profilePicture ? (
+                          <img
+                            src={project.contactPerson.profilePicture}
+                            alt={project.contactPerson.name}
+                            className="w-12 h-12 rounded-full object-cover shrink-0 border border-blue-200 shadow-xs bg-blue-600"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                              const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                              if (fallback) fallback.style.display = 'flex';
+                            }}
+                          />
+                        ) : null}
+                        <div
+                          className={`w-12 h-12 rounded-full bg-blue-600 text-white font-bold items-center justify-center shrink-0 text-base shadow-xs ${
+                            project.contactPerson.profilePicture ? 'hidden' : 'flex'
+                          }`}
+                        >
                           {project.contactPerson.name
                             .split(' ')
                             .map((n) => n[0])

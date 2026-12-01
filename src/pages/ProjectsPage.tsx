@@ -73,6 +73,7 @@ export interface ProjectAssignmentItem {
     jobTitle?: string;
     email?: string;
     phone?: string;
+    profilePicture?: string;
   };
 }
 

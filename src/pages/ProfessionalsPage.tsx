@@ -6,7 +6,7 @@ import { PROFESSIONALS_FAQS } from '../data/pageFaqs';
 import professionalsDataEn from '../data/professionalsData.json';
 import professionalsDataNl from '../data/professionalsData_nl.json';
 import { useLanguage } from '../context/LanguageContext';
-import { getAllJobs, getCachedJobs } from '../lib/api';
+import { getAllJobs } from '../lib/api';
 import { isOtysConfigured } from '../lib/auth';
 import { ProjectAssignmentItem, matchesProjectBranche } from './ProjectsPage';
 import { SEO } from '../components/SEO';
@@ -23,7 +23,7 @@ export const ProfessionalsPage: React.FC<ProfessionalsPageProps> = ({ onNavigate
   const professionalsData = lang === 'NL' ? professionalsDataNl : professionalsDataEn;
   const INDUSTRIES_DATA = professionalsData.industries.items;
   const [activeIndustryId, setActiveIndustryId] = useState<string>('ict');
-  const [vacancies, setVacancies] = useState<ProjectAssignmentItem[]>(() => getCachedJobs() || []);
+  const [vacancies, setVacancies] = useState<ProjectAssignmentItem[]>([]);
   const [expandedServices, setExpandedServices] = useState<Record<string, boolean>>({
     'freelance-zzp': true,
     'contracting-secondment': false,

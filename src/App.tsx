@@ -125,6 +125,7 @@ function AppContent() {
 
       if (projectDetailMatch || paramJobId) {
         const targetId = projectDetailMatch ? decodeURIComponent(projectDetailMatch[1]) : paramJobId!;
+        setCurrentProjectData(null);
         setCurrentProjectId(targetId);
         setCurrentPage('project-detail');
         return;
@@ -318,6 +319,8 @@ function AppContent() {
         if (!projId || projId === 'project-detail') {
           projId = urlSlug;
         }
+      } else {
+        setCurrentProjectData(null);
       }
       const cleanId = urlSlug ? String(urlSlug).replace(/^otys-/, '').replace(/^macee-/, '') : '';
       setCurrentProjectId(cleanId || projId || null);
